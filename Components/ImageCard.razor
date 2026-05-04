@@ -1,0 +1,109 @@
+<div class="image-card">
+    <div class="preview-frame">
+        @if (Job.Status == ImageJobStatus.Completed && !string.IsNullOrWhiteSpace(Job.ProcessedDataUrl))
+        {
+            <img src="@Job.OriginalDataUrl" alt="@Job.FileName orijinal" class="preview-img preview-original" />
+            <img src="@Job.ProcessedDataUrl" alt="@Job.FileName işlenmiş" class="preview-img preview-processed" />
+            <div class="preview-label">Önce / Sonra</div>
+        }
+        else
+        {
+            <img src="@Job.OriginalDataUrl" alt="@Job.FileName" class="preview-img" />
+        }
+    </div>
+
+    <div class="image-card-body">
+        <div class="file-row">
+            <div class="min-w-0">
+                <div class="file-name" title="@Job.FileName">@Job.FileName</div>
+                <div class="file-meta">@Job.SizeText · @Job.EngineLabel</div>
+            </div>
+            @StatusBadge
+        </div>
+
+        <div class="status-block">
+            <div class="d-flex justify-content-between align-items-center small mb-2">
+                <span class="status-text">@Job.StatusText</span>
+                @if (Job.Status is ImageJobStatus.LoadingModel or ImageJobStatus.Processing)
+                {
+                    <span class="status-percent">%@Job.Progress</span>
+                }
+            </div>
+            <div class="progress image-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Job.Progress">
+                <div class="progress-bar" style="width: @Job.Progress%"></div>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Job.ErrorMessage))
+            {
+                <div class="alert alert-danger py-2 px-3 mt-2 mb-0 small">@Job.ErrorMessage</div>
+            }
+        </div>
+
+        <div class="action-stack">
+            <button class="btn btn-sm primary-action" disabled="@(!CanUseProcessed)" @onclick="OnAddToCanvas">
+                Sonucu Canvas'a Ekle
+            </button>
+            <div class="secondary-actions">
+                <button class="btn btn-sm btn-soft" disabled="@IsBusy" @onclick="OnReprocessFast"> Hızlı </button>
+                <button class="btn btn-sm btn-soft-accent" disabled="@IsBusy" @onclick="OnProcessRmbg2">Kaliteli</button>
+            </div>
+            <div class="secondary-actions">
+                @if (CanUseProcessed)
+                {
+                    <a class="btn btn-sm btn-soft-success" href="@Job.ProcessedDataUrl" download="@DownloadName">PNG Olarak İndir</a>
+                }
+                else
+                {
+                    <button class="btn btn-sm btn-soft-success" disabled>PNG Olarak İndir</button>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ImageJob Job { get; set; } = default!;
+    [Parameter] public EventCallback<ImageJob> AddToCanvas { get; set; }
+    [Parameter] public EventCallback<ImageJob> ReprocessFast { get; set; }
+    [Parameter] public EventCallback<ImageJob> ProcessRmbg2 { get; set; }
+
+    private bool IsBusy => Job.Status is ImageJobStatus.LoadingModel or ImageJobStatus.Processing;
+    private bool CanUseProcessed => Job.Status == ImageJobStatus.Completed && !string.IsNullOrWhiteSpace(Job.ProcessedDataUrl);
+    private string DownloadName => $"{Path.GetFileNameWithoutExtension(Job.FileName)}-arkaplan-temiz.png";
+
+    private Task OnAddToCanvas() => AddToCanvas.InvokeAsync(Job);
+    private Task OnReprocessFast() => ReprocessFast.InvokeAsync(Job);
+    private Task OnProcessRmbg2() => ProcessRmbg2.InvokeAsync(Job);
+
+    private RenderFragment StatusBadge => @<div class="@StatusClass">
+        @if (IsBusy)
+        {
+            <div class="spinner-border spinner-border-sm" role="status">
+                <span class="visually-hidden">İşleniyor</span>
+            </div>
+            <span>İşleniyor</span>
+        }
+        else if (Job.Status == ImageJobStatus.Completed)
+        {
+            <span aria-hidden="true">✓</span>
+            <span>Hazır</span>
+        }
+        else if (Job.Status == ImageJobStatus.Error)
+        {
+            <span aria-hidden="true">!</span>
+            <span>Hata</span>
+        }
+        else
+        {
+            <span aria-hidden="true">•</span>
+            <span>Bekliyor</span>
+        }
+    </div>;
+
+    private string StatusClass => Job.Status switch
+    {
+        ImageJobStatus.Completed => "status-pill status-success",
+        ImageJobStatus.Error => "status-pill status-danger",
+        ImageJobStatus.LoadingModel or ImageJobStatus.Processing => "status-pill status-active",
+        _ => "status-pill status-muted"
+    };
+}

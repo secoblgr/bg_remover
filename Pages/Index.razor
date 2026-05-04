@@ -1,0 +1,160 @@
+@page "/"
+@implements IDisposable
+@inject BgRemovalService BgRemovalService
+@inject CanvasService CanvasService
+
+<PageTitle>Bg Remover Studio</PageTitle>
+
+<main class="app-root">
+    <section class="left-panel">
+        <div class="panel-header">
+            <div>
+                <h1 class="app-title">Bg Remover Studio</h1>
+            </div>
+        </div>
+
+        <label class="upload-zone" for="imageUpload">
+            <span class="upload-plus">+</span>
+            <span class="upload-title">Görsel Seç</span>
+            <span class="upload-subtitle">JPG, PNG, WebP, HEIC · en fazla 5 görsel · 20 MB sınırı</span>
+        </label>
+        <InputFile id="imageUpload"
+                   class="visually-hidden"
+                   OnChange="HandleFilesSelected"
+                   multiple
+                   accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/jpeg,image/png,image/webp,image/heic,image/heif" />
+
+        @if (!string.IsNullOrWhiteSpace(AlertText))
+        {
+            <div class="alert alert-warning py-2 px-3 mt-3 mb-0">@AlertText</div>
+        }
+
+        <div class="d-grid mt-3">
+            <button class="btn process-all-button" disabled="@(!CanProcessAny)" @onclick="ProcessAllAsync">
+                Bekleyen Görsellerin Arka Planını Temizle
+            </button>
+        </div>
+
+        <div class="image-list">
+            @if (Images.Count == 0)
+            {
+                <div class="empty-state">
+                    Henüz görsel eklenmedi.
+                </div>
+            }
+            else
+            {
+                @foreach (var image in Images)
+                {
+                    <ImageCard Job="image"
+                               AddToCanvas="AddToCanvasAsync"
+                               ReprocessFast="ReprocessFastAsync"
+                               ProcessRmbg2="ProcessRmbg2Async" />
+                }
+            }
+        </div>
+    </section>
+
+    <section class="right-panel">
+        <StudioCanvas />
+    </section>
+</main>
+
+@code {
+    private const long MaxFileSize = 20 * 1024 * 1024;
+    private readonly List<ImageJob> Images = new();
+    private string? AlertText;
+
+    private bool CanProcessAny => Images.Any(i => i.Status is ImageJobStatus.Waiting or ImageJobStatus.Error);
+
+    protected override void OnInitialized()
+    {
+        BgRemovalService.Changed += OnServiceChanged;
+    }
+
+    private async Task HandleFilesSelected(InputFileChangeEventArgs args)
+    {
+        AlertText = null;
+        var remaining = Math.Max(0, 5 - Images.Count);
+
+        if (remaining == 0)
+        {
+            AlertText = "Aynı anda en fazla 5 görsel ekleyebilirsiniz.";
+            return;
+        }
+
+        foreach (var file in args.GetMultipleFiles(5).Take(remaining))
+        {
+            if (!ImageJob.IsSupported(file))
+            {
+                AlertText = $"{file.Name} desteklenmeyen bir formatta.";
+                continue;
+            }
+
+            if (file.Size > MaxFileSize)
+            {
+                AlertText = $"{file.Name} 20 MB sınırını aşıyor.";
+                continue;
+            }
+
+            try
+            {
+                await using var stream = file.OpenReadStream(MaxFileSize);
+                using var memory = new MemoryStream();
+                await stream.CopyToAsync(memory);
+                var base64 = Convert.ToBase64String(memory.ToArray());
+                var contentType = string.IsNullOrWhiteSpace(file.ContentType) ? "image/png" : file.ContentType;
+
+                Images.Add(new ImageJob
+                {
+                    FileName = file.Name,
+                    Size = file.Size,
+                    ContentType = contentType,
+                    OriginalDataUrl = $"data:{contentType};base64,{base64}"
+                });
+            }
+            catch (Exception ex)
+            {
+                AlertText = $"{file.Name} okunamadı: {ex.Message}";
+            }
+        }
+
+        if (args.FileCount > remaining)
+        {
+            AlertText = "5 görsel sınırı nedeniyle bazı dosyalar eklenmedi.";
+        }
+    }
+
+    private Task ProcessAllAsync() => BgRemovalService.ProcessAllAsync(Images);
+
+    private async Task ReprocessFastAsync(ImageJob job)
+    {
+        job.ProcessedDataUrl = null;
+        job.Progress = 0;
+        job.Status = ImageJobStatus.Waiting;
+        await BgRemovalService.ProcessAsync(job, RemovalEngine.Imgly);
+    }
+
+    private async Task ProcessRmbg2Async(ImageJob job)
+    {
+        job.ProcessedDataUrl = null;
+        job.Progress = 0;
+        job.Status = ImageJobStatus.Waiting;
+        await BgRemovalService.ProcessAsync(job, RemovalEngine.Rmbg2);
+    }
+
+    private async Task AddToCanvasAsync(ImageJob job)
+    {
+        if (!string.IsNullOrWhiteSpace(job.ProcessedDataUrl))
+        {
+            await CanvasService.AddImageAsync(job.ProcessedDataUrl);
+        }
+    }
+
+    private void OnServiceChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        BgRemovalService.Changed -= OnServiceChanged;
+    }
+}

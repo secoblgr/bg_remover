@@ -1,0 +1,61 @@
+<div class="toolbar">
+    <div class="tool-groups" role="toolbar" aria-label="Canvas araçları">
+        <div class="tool-group" role="group" aria-label="Seçim ve ölçekleme">
+            <button class="btn tool-button active" title="Nesne seç, taşı ve yeniden boyutlandır">
+                <span class="tool-symbol" aria-hidden="true">↖</span>
+                <span>Seç ve Taşı</span>
+            </button>
+            <button class="btn tool-button" title="Köşeden ölçeklerken oranı korur">
+                <span class="tool-symbol" aria-hidden="true">□</span>
+                <span>Oranı Koru</span>
+            </button>
+        </div>
+
+        <div class="tool-group" role="group" aria-label="Katman sırası">
+            <button class="btn tool-button" title="Seçili nesneyi bir katman öne al" @onclick="BringForward">
+                <span class="tool-symbol" aria-hidden="true">↑</span>
+                <span>Öne Al</span>
+            </button>
+            <button class="btn tool-button" title="Seçili nesneyi bir katman arkaya gönder" @onclick="SendBackward">
+                <span class="tool-symbol" aria-hidden="true">↓</span>
+                <span>Arkaya Gönder</span>
+            </button>
+        </div>
+
+        <div class="tool-group" role="group" aria-label="Canvas düzenleme">
+            <button class="btn tool-button danger" title="Seçili nesneyi sil" @onclick="DeleteSelected">
+                <span class="tool-symbol" aria-hidden="true">×</span>
+                <span>Seçileni Sil</span>
+            </button>
+            <button class="btn tool-button" title="Canvas üzerindeki tüm nesneleri kaldır" @onclick="ClearCanvas">
+                <span class="tool-symbol" aria-hidden="true">⌫</span>
+                <span>Canvas'ı Temizle</span>
+            </button>
+        </div>
+
+        <button class="btn export-button" title="Canvas'ı 1500x1500 PNG olarak indir" @onclick="OnExportCanvas">
+            1500x1500 PNG İndir
+        </button>
+    </div>
+
+    <div class="export-options">
+        <label for="backgroundMode">Dışa aktarım arka planı</label>
+        <select id="backgroundMode" class="form-select form-select-sm bg-mode-select" @bind="BackgroundMode">
+            <option value="transparent">Şeffaf</option>
+            <option value="white">Beyaz</option>
+            <option value="light">Açık gri</option>
+        </select>
+    </div>
+</div>
+
+@code {
+    [Parameter] public EventCallback BringForward { get; set; }
+    [Parameter] public EventCallback SendBackward { get; set; }
+    [Parameter] public EventCallback DeleteSelected { get; set; }
+    [Parameter] public EventCallback ClearCanvas { get; set; }
+    [Parameter] public EventCallback<string> ExportCanvas { get; set; }
+
+    private string BackgroundMode { get; set; } = "transparent";
+
+    private Task OnExportCanvas() => ExportCanvas.InvokeAsync(BackgroundMode);
+}
